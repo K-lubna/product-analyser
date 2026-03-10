@@ -1,14 +1,13 @@
-package com.example.businesscard // Updated to match your project
+package com.example.businesscard // Ensure this matches your package name
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -16,105 +15,134 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// --- Session 9: Generics & Data ---
-data class InventoryItem<T>(
+// 1. Generic Product Data Class
+data class Product(
+    val id: Int,
     val name: String,
-    val category: String,
-    val quantity: Int,
     val price: Double,
-    val extraDetails: T? = null
+    val category: String
 )
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            // Using a simple Material Theme wrapper
             Surface(
                 modifier = Modifier.fillMaxSize(),
-                color = Color(0xFFF0F4F8) // Light grey-blue background
+                color = MaterialTheme.colorScheme.background
             ) {
-                InventoryScreen()
+                ProductAnalyzerScreen()
             }
         }
     }
 }
 
 @Composable
-fun InventoryScreen() {
-    // 1. Collections: Our List of data
-    val inventory = listOf(
-        InventoryItem("Laptop", "Electronics", 5, 1200.0, "i7"),
-        InventoryItem("Phone", "Electronics", 0, 800.0, "OLED"),
-        InventoryItem("Desk Chair", "Furniture", 12, 150.0),
-        InventoryItem("Coffee Mug", "Kitchen", 25, 12.0),
-        InventoryItem("Headphones", "Electronics", 8, 200.0)
-    )
-
-    // 2. Higher-Order Functions: Logic
-    val outOfStock = inventory.filter { it.quantity == 0 }
-    val categoryTotals = inventory.groupBy { it.category }.mapValues { entry ->
-        entry.value.sumOf { it.quantity * it.price }
+fun ProductAnalyzerScreen() {
+    val products = remember {
+        listOf(
+            Product(1, "Pro Laptop", 1500.0, "Electronics"),
+            Product(2, "Wireless Mouse", 50.0, "Electronics"),
+            Product(3, "Office Desk", 300.0, "Furniture"),
+            Product(4, "Designer Lamp", 120.0, "Home Decor"),
+            Product(5, "Mechanical Keyboard", 100.0, "Electronics")
+        )
     }
 
-    Column(modifier = Modifier.padding(20.dp)) {
+    // State to hold our dynamic discount logic (a lambda!)
+    var discountLabel by remember { mutableStateOf("No Discount Applied") }
+    var discountLambda by remember { mutableStateOf<(Double) -> Double>({ it }) }
+
+    Column(modifier = Modifier.padding(16.dp)) {
         Text(
-            text = "Inventory Manager",
+            text = "Product Analyzer",
             fontSize = 28.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF1A237E)
+            color = Color(0xFF3F51B5)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 3. Maps: Showing Category Totals
-        Text("Category Value Totals:", fontWeight = FontWeight.Bold)
-        categoryTotals.forEach { (category, total) ->
-            Text("$category: $${"%.2f".format(total)}", fontSize = 16.sp)
+        // 2. High-Order Function demonstration: Filtering and Mapping
+        val electronicsSummary = products
+            .filter { it.category == "Electronics" }
+            .map { it.name.uppercase() }
+            .joinToString(", ")
+
+        Text("Electronics Highlights:", fontWeight = FontWeight.Bold)
+        Text(electronicsSummary, fontSize = 14.sp, color = Color.Gray)
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 3. Discount Controls (Changing the Lambda dynamically)
+        Text("Apply Dynamic Discount:", fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(onClick = {
+                discountLabel = "10% Off"
+                discountLambda = { price -> price * 0.9 }
+            }) { Text("10%") }
+
+            Button(onClick = {
+                discountLabel = "Flat $20 Off"
+                discountLambda = { price -> if (price > 50) price - 20.0 else price }
+            }) { Text("-$20") }
+
+            Button(onClick = {
+                discountLabel = "Reset"
+                discountLambda = { it }
+            }) { Text("Reset") }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("Current Status: $discountLabel", color = Color(0xFFD81B60), fontWeight = FontWeight.Medium)
 
-        // 4. Filtering: Alerts
-        if (outOfStock.isNotEmpty()) {
-            Text("RESTOCK ALERT:", color = Color.Red, fontWeight = FontWeight.Bold)
-            outOfStock.forEach { Text("• ${it.name} is missing!", color = Color.Red) }
-            Spacer(modifier = Modifier.height(20.dp))
-        }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-        Text("Current Stock List:", fontWeight = FontWeight.Bold)
-
-        // 5. Loops: LazyColumn acts as a high-performance loop
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(inventory) { item ->
-                InventoryRow(item)
+        // 4. Product List
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(products) { product ->
+                // Passing the lambda to the row to calculate price
+                ProductRow(product, discountLambda)
             }
         }
     }
 }
 
 @Composable
-fun InventoryRow(item: InventoryItem<*>) {
+fun ProductRow(product: Product, applyDiscount: (Double) -> Double) {
+    val finalPrice = applyDiscount(product.price)
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
+            modifier = Modifier.padding(16.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(item.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text(item.category, color = Color.Gray, fontSize = 14.sp)
+                Text(product.name, fontWeight = FontWeight.Bold)
+                Text(product.category, fontSize = 12.sp, color = Color.Gray)
             }
-            Text(
-                text = if (item.quantity == 0) "OUT" else "Qty: ${item.quantity}",
-                color = if (item.quantity == 0) Color.Red else Color(0xFF2E7D32),
-                fontWeight = FontWeight.Bold
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                if (finalPrice < product.price) {
+                    Text(
+                        "$${product.price}",
+                        fontSize = 12.sp,
+                        color = Color.Red,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Text(
+                    "$${"%.2f".format(finalPrice)}",
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF2E7D32)
+                )
+            }
         }
     }
 }
